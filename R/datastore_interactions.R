@@ -31,7 +31,6 @@
 #' @param verbose Logical. Defaults to FALSE. Should the NPSdatastore API function calls return a verbose response? Set to TRUE only for troubleshooting and debugging as the response is quite verbose.
 #'
 #' @return Invisibly returns the URL to the DataStore draft reference that was created.
-#' @keywords internal
 #' @export
 #'
 #' @examples
