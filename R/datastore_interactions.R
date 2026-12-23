@@ -360,7 +360,9 @@ create_datastore_code <- function(owner,
                         cat(msg)
                       })
 
-    if (!is.null(desc2)) {
+    if (is.null(desc2)) {
+      cli::cli_warn("No valid DESCRIPTION found; skipping R metadata.")
+    } else {
 
       #create authors (contact1)
       #authors <- desc::desc_get_author("aut",
