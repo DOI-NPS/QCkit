@@ -1,5 +1,6 @@
 # QCkit v1.3.0
 ## 2026-12-23
+  * update license to cc0
   * update version in DESCRIPTION
   * Add NPSdatastore to remotes and Imports (>= 1.0.0) in DESCRIPTION
   * Add new function `create_datastore_code()`
