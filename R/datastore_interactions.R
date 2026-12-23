@@ -172,7 +172,7 @@ create_datastore_code <- function(owner,
       ds_ref)
   } else {
     ds_profile_link <- paste0(
-      "https//irma.nps.gov/DataStore/Reference/Profile/",
+      "https://irma.nps.gov/DataStore/Reference/Profile/",
       ds_ref)
   }
 
