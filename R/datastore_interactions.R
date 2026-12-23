@@ -364,13 +364,11 @@ create_datastore_code <- function(owner,
       cli::cli_warn("No valid DESCRIPTION found; skipping R metadata.")
     } else {
 
-      #create authors (contact1)
-      #authors <- desc::desc_get_author("aut",
-      #                                 file = paste0("releases/", file_name))
       authors <- desc2$get_author("aut")
       #if(!is.null(authors)) {
       aut_list <- list()
-      for (i in 1:length(seq_along(authors))) {
+      for (i in seq_along(authors)) {
+        orcid <- authors[[i]]$comment[["ORCID"]]
         aut <- list(title = NULL,
                     primaryName = authors[[i]]$family,
                     firstName = authors[[i]]$given,
@@ -378,7 +376,7 @@ create_datastore_code <- function(owner,
                     suffix = NULL,
                     affiliation = NULL,
                     isCorporate = FALSE,
-                    ORCID = authors[[i]]$comment[[1]])
+                    ORCID = if (is.null(orcid)) NULL else orcid )
         aut_list <- append(aut_list, list(aut))
       }
       contact1 <- aut_list
@@ -386,7 +384,7 @@ create_datastore_code <- function(owner,
       #create contacts (contact2)
       contacts <- desc2$get_author("cre")
       contact2 <- list()
-      for (i in 1:length(contacts)) {
+      for (i in seq_along(contacts)) {
         con <- list(title = NULL,
                     primaryName = contacts[[i]]$family,
                     firstName = contacts[[i]]$given,
@@ -397,30 +395,30 @@ create_datastore_code <- function(owner,
                     ORCID = contacts[[i]]$comment[[1]])
         contact2 <- append(contact2, list(con))
       }
-    }
 
-    package_descript <- desc2$get("Description")[[1]]
+      package_descript <- desc2$get("Description")[[1]]
 
-    bdy <- list(miscellaneousCode = "R",
-                abstract = package_descript,
-                contacts1 = contact1,
-                contacts2 = contact2)
+      bdy <- list(miscellaneousCode = "R",
+                  abstract = package_descript,
+                  contacts1 = contact1,
+                  contacts2 = contact2)
 
-    bdy <- jsonlite::toJSON(bdy,
-                            pretty = TRUE,
-                            null = "null",
-                            auto_unbox = TRUE)
+      bdy <- jsonlite::toJSON(bdy,
+                              pretty = TRUE,
+                              null = "null",
+                              auto_unbox = TRUE)
 
-    contacts_req <- httr::PATCH(
-      patch_url,
-      httr::authenticate(":", "", "ntlm"),
-      httr::add_headers('Content-Type' = 'application/json'),
-      body = bdy)
+      contacts_req <- httr::PATCH(
+        patch_url,
+        httr::authenticate(":", "", "ntlm"),
+        httr::add_headers('Content-Type' = 'application/json'),
+        body = bdy)
 
-    #check status code; suggest logging in to VPN if errors occur:
-    status_code <- httr::stop_for_status(contacts_req)$status_code
-    if (!status_code == 200) {
-      stop("ERROR: DataStore connection failed. Are you logged in to the VPN?\n")
+      #check status code; suggest logging in to VPN if errors occur:
+      status_code <- httr::stop_for_status(contacts_req)$status_code
+      if (!status_code == 200) {
+        stop("ERROR: DataStore connection failed. Are you logged in to the VPN?\n")
+      }
     }
   }
 
@@ -428,10 +426,7 @@ create_datastore_code <- function(owner,
     cli::cli_text(paste0("Your reference has been set to unrestricted with no ",
                          "sensitivity. Unless you have a legal justification ",
                          "to do so, leave the reference public.\n\n"))
-
-                  #cat("Your draft reference can be accessed at:\n")
-                  #ds_ref_url <- utils::URLencode(ds_profile_link)
-                  cli::cli_text(paste0("Your draft reference can be accessed at ",
+    cli::cli_text(paste0("Your draft reference can be accessed at ",
                                        "{.url {ds_profile_link}}."))
   }
   invisible(ds_profile_link)
