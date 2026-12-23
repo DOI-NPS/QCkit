@@ -151,9 +151,8 @@ create_datastore_code <- function(owner,
                   httr::write_disk(download_file_path,
                                    overwrite = TRUE))))))
   if (force == FALSE) {
-    cat("Downloading and Writing: ",
-        crayon::blue$bold(download_file_path),
-        ".\n\n", sep = "")
+    cli::cli_inform(paste0("Downloading and Writing: ",
+                           "{.file {download_file_path}}."))
   }
 
   # create new code reference on DataStore: -----
