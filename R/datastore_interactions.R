@@ -1,3 +1,388 @@
+create_datastore_code <- function(owner,
+                                  repo,
+                                  lib_type = c("generic_script",
+                                               "R",
+                                               "python"),
+                                  path = here::here(),
+                                  force = FALSE,
+                                  dev = FALSE,
+                                  for_or_by_NPS = TRUE,
+                                  chunk_size_mb = 1,
+                                  retry = 1,
+                                  verbose = FALSE) {
+
+  #check "lib_type" for valid values; if no value supplied defaults to "generic_script":
+  lib_type <- match.arg(lib_type)
+
+  gh_url <- paste0("https://api.github.com/repos/",
+                   owner,
+                   "/",
+                   repo,
+                   "/releases/latest")
+
+  #GitHub API request for latest release of a given repo:
+  gh_req <- httr::GET(
+    gh_url,
+    httr::add_headers('Accept' = 'application/vnd.github+json'))
+
+  status_code <- httr::stop_for_status(gh_req)$status_code
+
+  #if API call fails, alert user and remind them to log on to VPN:
+  if (!status_code == 200) {
+    stop("ERROR: GitHub connection failed. Are you blocked from github.com?")
+  }
+
+  #Make the json R friendly:
+  gh_req_json <- httr::content(gh_req, "text")
+  gh_req_rjson <- jsonlite::fromJSON(gh_req_json)
+
+  #check DataStore for existing references with the same title
+  #Title is auto generated as repo + version; replace space with %20
+  new_ref_title <- paste0(repo, " ", gh_req_rjson$tag_name)
+  dynamic_title <- gsub(" ", "%20", new_ref_title)
+
+  #quick search of DataStore for the string "dynamic title"
+  post_url <- paste0(.QC_ds_secure_api(), "QuickSearch?q=", dynamic_title)
+  req_search <- httr::GET(post_url,
+                          httr::authenticate(":", "", "ntlm"),
+                          httr::add_headers('accept' = 'application/json'))
+
+  #check status code; suggest logging in to VPN if errors occur:
+  status_code <- httr::stop_for_status(req_search)$status_code
+  if (!status_code == 200) {
+    stop("ERROR: DataStore connection failed. Are you logged in to the VPN?\n")
+  }
+
+  #get search results and turn into a dataframe:
+  json <- httr::content(req_search, "text")
+  rjson <- jsonlite::fromJSON(json)
+  items <- as.data.frame(rjson$items)
+
+  #search for title in title list, if force == false:
+  if (force == FALSE) {
+    if (length(items) > 0) {
+      matches <- dplyr::filter(items, grepl(new_ref_title, title))
+      if (length(seq_along(matches$title) > 0)) {
+        cat("One or more DataStore references with title containing: ",
+            new_ref_title,
+            " already exists:\n", sep = "")
+        cat("Reference ID: ",
+            matches$referenceId,
+            "; Title: ",
+            matches$title,
+            "\n\n", sep = "")
+        cat("Are you sure you want to create a new draft reference for ",
+            new_ref_title, "?", sep = "")
+        var1 <- readline(prompt = cat("\n\n1: Yes\n2: No\n\n"))
+        if (var1 == 2) {
+          cat("You have not generated a new DataStore reference.")
+          return(invisible(NULL))
+        }
+      }
+    }
+  }
+
+  #get download link for .zip file
+  gh_zip_url <- gh_req_rjson$zipball_url
+
+  #in case someone uses non-default directory
+  orig_wd <- getwd()
+  #set directory back to original working directory on exit.
+  on.exit(setwd(orig_wd), add = TRUE)
+  #set wd to path; defaults to wd.
+  setwd(path)
+
+  #create "releases" directory (to store .zip), if necessary:
+  if (!file.exists("releases")) {
+    dir.create("releases")
+  }
+
+  #create file name:
+  file_name <- paste0(repo, "_", gh_req_rjson$tag_name, ".zip")
+  #create file path
+  download_file_path <- paste0("releases/", file_name)
+
+  #download the file (.zip) from github:
+  invisible(capture.output(
+    suppressMessages(
+      httr::content(
+        httr::GET(gh_zip_url,
+                  httr::progress(),
+                  httr::write_disk(download_file_path,
+                                   overwrite = TRUE))))))
+  if (force == FALSE) {
+    cat("Downloading and Writing: ",
+        crayon::blue$bold(download_file_path),
+        ".\n\n", sep = "")
+  }
+
+  # create new code reference on DataStore:
+  req_draft <- NPSdatastore::create_draft_reference(title = new_ref_title,
+                                                    reference_type_code = "Code",
+                                                    date_published = Sys.Date(),
+                                                    date_precision_code,
+                                                    dev = dev,
+                                                    verbose = FALSE)
+
+
+  ds_ref <- req_draft$referenceCode
+
+  #construct reference URL
+  if (dev == TRUE) {
+    ds_profile_link <- paste0(
+      "https://irmadev.nps.gov/DataStore/Reference/Profile/",
+      ds_ref)
+  } else {
+    ds_profile_link <- paste0(
+      "https//irma.nps.gov/DataStore/Reference/Profile/",
+      ds_ref)
+  }
+
+  #inform user a new reference has been generated:
+  if (force == FALSE) {
+    cat("A draft reference has been created on DataStore.\n\n")
+  }
+
+  upload_resp <- NPSdatastore::upload_file_to_reference(
+    reference_id = ds_ref,
+    file_path = download_file_path,
+    is_508 = FALSE,
+    dev = dev,
+    interactive = !force,
+    chunk_size_mb = chunk_size_mb,
+    retry = retry,
+    verbose = verbose)
+
+
+  if (force == FALSE) {
+    cli::cli_inform(c("You files {.file {file_name}} has been uploaded to",
+                      "{.url {ds_profile_link}}."))
+  }
+
+  #add a web link:
+  #release url:
+  weblink <- gh_req_rjson$html_url
+  #last verified date/time:
+  add_weblink <- NPSdatastore::add_external_link(
+    reference_id = ds_ref,
+    url = weblink,
+    last_verified = format(Sys.Date(), "%Y-%m-%d"),
+    dev = dev,
+    interactive = !force,
+    verbose = verbose)
+
+  if (force == FALSE) {
+    cli::cli_inform(c("The following web link has been added to your ",
+                      "Code Reference: {.url {weblink}}.")
+  }
+
+  #add keywords
+  #get keywords from repo
+  gh_topics_url <- paste0("https://api.github.com/repos/",
+                          owner,
+                          "/",
+                          repo,
+                          "/topics")
+  headers <- c(`Accept` = "application/vnd.github.mercy-preview+json")
+  res <- httr::GET(url = gh_topics_url, httr::add_headers(.headers = headers))
+
+  status_code <- httr::stop_for_status(res)$status_code
+  if (status_code != 200) {
+    stop("ERROR: GitHub connection failed. Your topics were not retrieved.")
+  }
+  json <- httr::content(res, "text")
+  rjson <- jsonlite::fromJSON(json)
+
+  #add keywords to reference:
+  if (length(seq_along(rjson$names)) > 0) {
+    keywords <- sort(rjson$names)
+    keyword_string <- paste(as.character(keywords), collapse = ", ")
+
+    added_keywords <- NPSdatastore::add_keywords(
+      reference_id = ds_ref,
+      keywords = keyword_string,
+      dev = dev,
+      interactive = !force,
+      verbose = verbose)
+
+    if (force == FALSE) {
+      cat("Your DataStore Reference now has the following keywords:\n")
+      print(rjson_kw)
+      cat("\n")
+    }
+  }
+
+  if (force == FALSE) {
+    if (length(seq_along(rjson$names)) < 1) {
+      cli::cli_inform(paste0("The repo ", repo, " does not have any topics. No",
+                             " keywords will be added to the DataStore reference."))
+    }
+  }
+
+  #set permissions to public
+  #generate json body for rest api call to create the reference:
+  mylist <- list(internal = FALSE,
+                 filesInternal = FALSE,
+                 FileRestricted = FALSE,
+                 additionalConstraints = "none",
+                 legalAuthority = list("none"),
+                 otherAuthority = "No Restriction",
+                 justification = "none",
+                 contactEmail = "none")
+  bdy <- jsonlite::toJSON(mylist, pretty = TRUE, auto_unbox = TRUE)
+
+  if (dev == TRUE) {
+    post_url <- paste0(.QC_ds_dev_api(), "Reference/",
+                       ds_ref, "/AccessConstraints")
+  } else {
+    post_url <- paste0(.QC_ds_secure_api(), "Reference/",
+                       ds_ref, "/AccessConstraints")
+  }
+
+  #set reference to public:
+  req_public <- httr::PUT(post_url,
+                          httr::authenticate(":", "", "ntlm"),
+                          httr::add_headers('Content-Type' = 'application/json'),
+                          body = bdy)
+  #check status code; suggest logging in to VPN if errors occur:
+  status_code <- httr::stop_for_status(req_public)$status_code
+  if (!status_code == 200) {
+    stop("ERROR: DataStore connection failed. Are you logged in to the VPN?\n")
+  }
+
+  # set by or for NPS
+  by_nps <- NPSdatastore::set_by_for_nps(reference_id = ds_ref,
+                                         by_for_nps = for_or_by_NPS,
+                                         dev = dev,
+                                         interactive = !force,
+                                         verbose = verbose)
+
+  # get and use R DESCRIPTION file:
+  if (lib_type == "R") {
+
+    descript_url <- paste0("https://raw.githubusercontent.com/",
+                           owner, "/",
+                           repo, "/",
+                           "master/DESCRIPTION")
+
+    #create file name:
+    file_name <- paste0(repo, "_", gh_req_rjson$tag_name, "_DESCRIPTION")
+    #create file path
+    download_file_path <- paste0("releases/", file_name)
+
+    #download the file (.zip) from github:
+    invisible(capture.output(
+      suppressMessages(
+        httr::content(
+          httr::GET(descript_url,
+                    httr::progress(),
+                    httr::write_disk(download_file_path,
+                                     overwrite = TRUE))))))
+    #  read in the DESCRIPTION file
+    desc2 <- tryCatch(desc::description$new(file = paste0("releases/",
+                                                          file_name)),
+                      error = function(e){},
+                      #warnings for bad or missing DESCRIPTION files
+                      warning = function(w){
+                        msg <- paste0("Warning: your DESCRIPTION file is ",
+                                      "missing or malformatted. Some ",
+                                      "DataStore fields could not be ",
+                                      "automatically entered. Are you sure ",
+                                      "the repo contains a valid R package?")
+                        cat(msg)
+                      })
+
+    if (!is.null(desc2)) {
+
+      #create authors (contact1)
+      #authors <- desc::desc_get_author("aut",
+      #                                 file = paste0("releases/", file_name))
+      authors <- desc2$get_author("aut")
+      #if(!is.null(authors)) {
+      aut_list <- list()
+      for (i in 1:length(seq_along(authors))) {
+        aut <- list(title = NULL,
+                    primaryName = authors[[i]]$family,
+                    firstName = authors[[i]]$given,
+                    middleName = NULL,
+                    suffix = NULL,
+                    affiliation = NULL,
+                    isCorporate = FALSE,
+                    ORCID = authors[[i]]$comment[[1]])
+        aut_list <- append(aut_list, list(aut))
+      }
+      contact1 <- aut_list
+
+      #create contacts (contact2)
+      contacts <- desc2$get_author("cre")
+      contact2 <- list()
+      for (i in 1:length(contacts)) {
+        con <- list(title = NULL,
+                    primaryName = contacts[[i]]$family,
+                    firstName = contacts[[i]]$given,
+                    middleName = NULL,
+                    suffix = NULL,
+                    affiliation = NULL,
+                    isCorporate = FALSE,
+                    ORCID = contacts[[i]]$comment[[1]])
+        contact2 <- append(contact2, list(con))
+      }
+    }
+
+    package_descript <- desc2$get("Description")[[1]]
+
+    bdy <- list(miscellaneousCode = "R",
+                abstract = package_descript,
+                contacts1 = contact1,
+                contacts2 = contact2)
+
+    bdy <- jsonlite::toJSON(bdy,
+                            pretty = TRUE,
+                            null = "null",
+                            auto_unbox = TRUE)
+
+    #set bibliography patch URL
+    if (dev == TRUE) {
+      patch_url <- paste0(.QC_ds_dev_api(),
+                          "Reference/",
+                          ds_ref,
+                          "/Bibliography")
+    } else {
+      patch_url <- paste0(.QC_ds_secure_api(),
+                          "Reference/",
+                          ds_ref,
+                          "/Bibliography")
+    }
+
+    contacts_req <- httr::PATCH(
+      patch_url,
+      httr::authenticate(":", "", "ntlm"),
+      httr::add_headers('Content-Type' = 'application/json'),
+      body = bdy)
+
+    #check status code; suggest logging in to VPN if errors occur:
+    status_code <- httr::stop_for_status(contacts_req)$status_code
+    if (!status_code == 200) {
+      stop("ERROR: DataStore connection failed. Are you logged in to the VPN?\n")
+    }
+  }
+
+  if (force == FALSE) {
+    cli::cli_text(paste0("Your reference has been set to unrestricted with no ",
+                         "sensitivity. Unless you have a legal justification ",
+                         "to do so, leave the reference public.\n\n")
+
+                  cat("Your draft reference can be accessed at:\n")
+                  ds_ref_url <- utils::URLencode(ds_profile_link)
+                  cli::cli_text(paste0("Your draft reference can be accessed at ",
+                                       "{.url {ds_ref_url}}.")
+  }
+  invisible(ds_ref_url)
+}
+
+
+
+
 #' Turn a GitHub release into a DataStore Script Reference
 #'
 #' @description Given a GitHub owner ("nationalparkservice") and public repo ("EMLeditor"), the function uses the GitHub API to access the latest release version on GitHub and generate a corresponding draft public Script reference on DataStore.
