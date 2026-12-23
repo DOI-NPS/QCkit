@@ -1,7 +1,7 @@
 Package: QCkit
 Type: Package
 Title: NPS Inventory and Monitoring Quality Control Toolkit
-Version: 1.2.1
+Version: 1.3.0
 Authors@R: c(
   person(given = "Robert",
            family = "Baker",
@@ -25,16 +25,13 @@ Authors@R: c(
            family = "Kelso",
            role = "ctb",
            comment = c(ORCID = "0009-0002-8468-6945")),
-  person(given = "Amy",
-           family = "Sherman",
-           role = "ctb",
-           comment = c(ORCID = "0000-0002-9276-0087"))
-           )
 Maintainer: Rob Baker <robert_baker@nps.gov>
 Description: This package contains a set of useful functions for data munging, quality control, and data flagging. Functions are contributed by multiple U.S. National Park Service staff, contractors, partners and others. These functions will likely be most useful for quality control of NPS data but may have utility beyond their intended functions.
 License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
+Remotes:
+    github::doi-nps/NPSdatastore
 Imports: 
     sf,
     httr,
@@ -60,7 +57,8 @@ Imports:
     purrr,
     lifecycle,
     httr2,
-    desc
+    desc,
+    NPSdatastore (>= 1.0.0)
 Suggests: 
     knitr,
     rmarkdown,
