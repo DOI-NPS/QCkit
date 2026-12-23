@@ -330,9 +330,8 @@ create_datastore_code <- function(owner,
   if (lib_type == "R") {
 
     descript_url <- paste0("https://raw.githubusercontent.com/",
-                           owner, "/",
-                           repo, "/",
-                           "master/DESCRIPTION")
+                           owner, "/", repo, "/",
+                           gh_req_rjson$tag_name, "/DESCRIPTION")
 
     #create file name:
     file_name <- paste0(repo, "_", gh_req_rjson$tag_name, "_DESCRIPTION")
