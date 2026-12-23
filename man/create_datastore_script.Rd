@@ -40,7 +40,10 @@ Invisibly returns the URL to the DataStore draft reference that was created.
 }
 \description{
 Given a GitHub owner ("nationalparkservice") and public repo ("EMLeditor"), the function uses the GitHub API to access the latest release version on GitHub and generate a corresponding draft public Script reference on DataStore.
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
 
+\code{create_datastore_script()} was deprecated in QCkit 1.3.0 in favor of
+\code{\link[=create_datastore_code]{create_datastore_code()}}. As of DataStore 4.5, only DataStor admins can create Script reference types. \code{create_datastore_script} will be removed in a future release as the Script reference type will be removed from DataStore and all Script reference types will be migrated to Code reference types.
 WARNING: if you are not an author of the repo on GitHub, you should probably NOT be the one adding it to DataStore unless you have very good reason. If you want to cite a GitHub release/repo and need a DOI, contact the repo maintainer and suggest they use this function to put it on DataStore for you.
 
 The function searches DataStore for references with a similar title (where the title is repo + release tag). If \code{force = FALSE} and there are similarly titled references, the function will return a list of them and ask if the user really wants a new DataStore reference generated. Assuming yes (or if there are no existing DataStore references with a similar title or if \code{force = TRUE}), the function will:
@@ -65,3 +68,4 @@ If the Reference is a version of an older reference, the user will have to acces
 create_datastore_script("nationalparkservice", "EMLeditor")
 }
 }
+\keyword{internal}
