@@ -1,4 +1,7 @@
 # QCkit v1.3.0
+## 2026-12-28
+  * update typos per review.
+  
 ## 2026-12-23
   * update license to cc0
   * update version in DESCRIPTION
