@@ -1,3 +1,14 @@
+# QCkit v1.3.0
+## 2026-12-28
+  * update typos per review.
+  
+## 2026-12-23
+  * update license to cc0
+  * update version in DESCRIPTION
+  * Add NPSdatastore to remotes and Imports (>= 1.0.0) in DESCRIPTION
+  * Add new function `create_datastore_code()`
+  * Hard deprecate of `create_datastore_script()` as DataStore no longer allows anyone without admin keys to create Script reference types
+  
 # QCkit v1.2.1
 ## 2026-04-22
   * Update URLs and documentation; add code.json file inpreparation for DGEC migration.
